@@ -785,11 +785,18 @@ function activateMushroomMode() {
             debugLog("Info panel closed with Escape");
         }
 
-        // Hide show info button for UI-free view
-        if (toggleInfo && toggleInfo.style.display !== 'none') {
+        // Hide show info button for UI-free view (only if not locked on animal)
+        if (!lockedAnimal && toggleInfo && toggleInfo.style.display !== 'none') {
             toggleInfo.style.display = 'none';
             window.showInfoButtonHidden = true;
             debugLog("Show info button hidden with Escape - click anywhere to restore");
+        }
+
+        // Unlock animal and reset camera if locked
+        if (lockedAnimal) {
+            lockedAnimal = null;
+            lockedAnimalType = null;
+            debugLog("Unlocked animal and reset camera with Escape");
         }
     } else if (e.key === 't' || e.key === 'T') {
         debugVisuals = !debugVisuals;
@@ -1410,9 +1417,11 @@ let ants = [];
         let mouseX = 0;
         let mouseY = 0;
         let hoveredBird = null;
-        let lockedBird = null;
+        let lockedAnimal = null; // Can be bird, squirrel, or rat
+        let lockedAnimalType = null; // 'bird', 'squirrel', or 'rat'
         let cameraOffsetX = 0;
         let cameraOffsetY = 0;
+        let cameraZoom = 1.0; // 1.0 = normal, 1.5 = 50% zoom
 
         // History tracking - maximum counts ever seen
         let maxTreesEver = 0;
@@ -1542,6 +1551,25 @@ let rainsCompleted = 0; // Track number of completed rain events (for pond forma
             'Finley', 'Hayden', 'Logan', 'Ryan', 'Jesse', 'Kelly', 'Terry', 'Robin',
             'Pat', 'Chris', 'Nico', 'Ash', 'Jules', 'Max', 'Lee', 'Ray'
         ];
+
+        // Squirrel name pool
+        const SQUIRREL_NAME_POOL = [
+            'Nutkin', 'Acorn', 'Hazel', 'Chester', 'Chip', 'Dale', 'Sandy', 'Rusty',
+            'Whiskers', 'Scamper', 'Nibbles', 'Chipper', 'Fluffy', 'Bushy', 'Jumper', 'Chatter',
+            'Twig', 'Branch', 'Leaf', 'Pinecone', 'Oak', 'Walnut', 'Pecan', 'Cashew',
+            'Almond', 'Peanut', 'Pistachio', 'Macadamia', 'Hazelnut', 'Chestnut'
+        ];
+
+        // Rat name pool
+        const RAT_NAME_POOL = [
+            'Remy', 'Splinter', 'Templeton', 'Rizzo', 'Socrates', 'Ben', 'Willard', 'Nicodemus',
+            'Ratticus', 'Squeaky', 'Whiskers', 'Shadow', 'Midnight', 'Scurry', 'Sneaky', 'Nibbler',
+            'Rascal', 'Bandit', 'Thief', 'Scavenger', 'Prowler', 'Slinky', 'Snitch', 'Whisper',
+            'Dusty', 'Smokey', 'Pepper', 'Ash', 'Coal', 'Soot'
+        ];
+
+        let squirrelFamilies = new Map(); // Map squirrel ID to name
+        let ratFamilies = new Map(); // Map rat ID to name
         let windChimeSounds = [];
         let windChimeTimeout = null;
         let lastWindChimeTime = 0;
@@ -3566,49 +3594,62 @@ const sunsetType = Math.floor(simulationTime / dayNightDuration * 10) % 6; // Ch
                 ctx.stroke();
             }
 
-            // Draw locked bird indicator and follow camera
-            if (lockedBird && birds.includes(lockedBird)) {
-                // Draw lock indicator
-                const labelText = `🔒 ${getBirdName(lockedBird)}`;
-                const labelX = lockedBird.x;
-                const labelY = lockedBird.y - 45;
+            // Draw locked animal indicator and follow camera
+            if (lockedAnimal && lockedAnimalType) {
+                // Check if animal still exists
+                let animalExists = false;
+                if (lockedAnimalType === 'bird') {
+                    animalExists = birds.includes(lockedAnimal);
+                } else if (lockedAnimalType === 'squirrel') {
+                    animalExists = squirrels.includes(lockedAnimal);
+                } else if (lockedAnimalType === 'rat') {
+                    animalExists = rats.includes(lockedAnimal);
+                }
 
-                ctx.font = 'bold 16px Arial';
-                const textMetrics = ctx.measureText(labelText);
-                const padding = 10;
-                const bgWidth = textMetrics.width + padding * 2;
-                const bgHeight = 24;
+                if (animalExists) {
+                    // Draw name label without lock icon
+                    const labelText = getAnimalName(lockedAnimal, lockedAnimalType);
+                    const labelX = lockedAnimal.x;
+                    const labelY = lockedAnimal.y - 45;
 
-                // Draw locked background (blue tint)
-                ctx.fillStyle = 'rgba(50, 100, 200, 0.9)';
-                ctx.fillRect(labelX - bgWidth / 2, labelY - bgHeight / 2, bgWidth, bgHeight);
+                    ctx.font = 'bold 16px Arial';
+                    const textMetrics = ctx.measureText(labelText);
+                    const padding = 10;
+                    const bgWidth = textMetrics.width + padding * 2;
+                    const bgHeight = 24;
 
-                ctx.strokeStyle = 'rgba(100, 150, 255, 0.8)';
-                ctx.lineWidth = 2;
-                ctx.strokeRect(labelX - bgWidth / 2, labelY - bgHeight / 2, bgWidth, bgHeight);
+                    // Draw locked background (blue tint)
+                    ctx.fillStyle = 'rgba(50, 100, 200, 0.9)';
+                    ctx.fillRect(labelX - bgWidth / 2, labelY - bgHeight / 2, bgWidth, bgHeight);
 
-                ctx.fillStyle = '#FFFFFF';
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                ctx.fillText(labelText, labelX, labelY);
+                    ctx.strokeStyle = 'rgba(100, 150, 255, 0.8)';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(labelX - bgWidth / 2, labelY - bgHeight / 2, bgWidth, bgHeight);
 
-                // Draw bright highlight around locked bird
-                ctx.strokeStyle = 'rgba(100, 150, 255, 0.8)';
-                ctx.lineWidth = 3;
-                ctx.beginPath();
-                ctx.arc(lockedBird.x, lockedBird.y, 30, 0, Math.PI * 2);
-                ctx.stroke();
+                    ctx.fillStyle = '#FFFFFF';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(labelText, labelX, labelY);
 
-                // Pulsing effect
-                const pulseSize = 30 + Math.sin(Date.now() / 200) * 5;
-                ctx.strokeStyle = 'rgba(100, 150, 255, 0.3)';
-                ctx.lineWidth = 1;
-                ctx.beginPath();
-                ctx.arc(lockedBird.x, lockedBird.y, pulseSize, 0, Math.PI * 2);
-                ctx.stroke();
-            } else if (lockedBird) {
-                // Bird was removed, clear lock
-                lockedBird = null;
+                    // Draw bright highlight around locked animal
+                    ctx.strokeStyle = 'rgba(100, 150, 255, 0.8)';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.arc(lockedAnimal.x, lockedAnimal.y, 30, 0, Math.PI * 2);
+                    ctx.stroke();
+
+                    // Pulsing effect
+                    const pulseSize = 30 + Math.sin(Date.now() / 200) * 5;
+                    ctx.strokeStyle = 'rgba(100, 150, 255, 0.3)';
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    ctx.arc(lockedAnimal.x, lockedAnimal.y, pulseSize, 0, Math.PI * 2);
+                    ctx.stroke();
+                } else {
+                    // Animal was removed, clear lock
+                    lockedAnimal = null;
+                    lockedAnimalType = null;
+                }
             }
         }
 
@@ -9010,6 +9051,7 @@ ctx.stroke();
         // V26: Modified Rat class with reduced spawn rate and king formation chance
         class Rat {
             constructor(x, y, isRatKing = false) {
+                this.id = Math.random().toString(36).substr(2, 9); // Unique ID for tracking
                 this.x = x;
                 this.y = y;
                 this.direction = x < canvas.width / 2 ? 1 : -1;
@@ -9433,6 +9475,7 @@ ctx.stroke();
 // V26: Improved Squirrel class with less frequent spawn rate
 class Squirrel {
     constructor(x, y) {
+        this.id = Math.random().toString(36).substr(2, 9); // Unique ID for tracking
         this.x = x;
         this.y = y;
         this.direction = Math.random() < 0.5 ? -1 : 1;
@@ -15214,6 +15257,10 @@ function spawnOwls() {
 
             // SECOND EMOJI: Weather in next 1 minute (+1 min)
             const oneMinuteFromNow = currentTime + 60000;
+            // Calculate future time of day (+1 minute = 0.5 units in timeOfDay scale)
+            const futureTimeOfDay1Min = (timeOfDay + 0.5) % 2;
+            const isNightTime1Min = futureTimeOfDay1Min >= 1;
+
             if (window.nextScheduledRainTime && window.nextScheduledRainTime <= oneMinuteFromNow) {
                 // Rain will start within next minute
                 const willThunder = window.nextRainWillThunder || false;
@@ -15234,19 +15281,19 @@ function spawnOwls() {
                         label: '+1 min'
                     });
                 } else {
-                    // Rain might stop - check day/night
+                    // Rain might stop - check future day/night
                     nextWeatherEvents.push({
                         type: 'clear',
-                        icon: isNightTime ? '🌙' : '☀️',
+                        icon: isNightTime1Min ? '🌙' : '☀️',
                         time: oneMinuteFromNow,
                         label: '+1 min'
                     });
                 }
             } else {
-                // Clear weather continues - check day/night for appropriate icon
+                // Clear weather continues - check future day/night for appropriate icon
                 nextWeatherEvents.push({
                     type: 'clear',
-                    icon: isNightTime ? '🌙' : '☀️',
+                    icon: isNightTime1Min ? '🌙' : '☀️',
                     time: oneMinuteFromNow,
                     label: '+1 min'
                 });
@@ -15254,6 +15301,10 @@ function spawnOwls() {
 
             // THIRD EMOJI: Weather in following minute (+2 min)
             const twoMinutesFromNow = currentTime + 120000;
+            // Calculate future time of day (+2 minutes = 1.0 units in timeOfDay scale)
+            const futureTimeOfDay2Min = (timeOfDay + 1.0) % 2;
+            const isNightTime2Min = futureTimeOfDay2Min >= 1;
+
             if (window.nextScheduledRainTime && window.nextScheduledRainTime <= twoMinutesFromNow) {
                 // Rain will start within next 2 minutes
                 const willThunder = window.nextRainWillThunder || false;
@@ -15274,19 +15325,19 @@ function spawnOwls() {
                         label: '+2 min'
                     });
                 } else {
-                    // Rain might stop - check day/night
+                    // Rain might stop - check future day/night
                     nextWeatherEvents.push({
                         type: 'clear',
-                        icon: isNightTime ? '🌙' : '☀️',
+                        icon: isNightTime2Min ? '🌙' : '☀️',
                         time: twoMinutesFromNow,
                         label: '+2 min'
                     });
                 }
             } else {
-                // Clear weather continues - check day/night
+                // Clear weather continues - check future day/night
                 nextWeatherEvents.push({
                     type: 'clear',
-                    icon: isNightTime ? '🌙' : '☀️',
+                    icon: isNightTime2Min ? '🌙' : '☀️',
                     time: twoMinutesFromNow,
                     label: '+2 min'
                 });
@@ -15488,6 +15539,63 @@ function spawnOwls() {
             return birdFamilies.get(bird.id).name;
         }
 
+        // Get or assign a name to a squirrel
+        function getSquirrelName(squirrel) {
+            if (!squirrelFamilies.has(squirrel.id)) {
+                // This is a new squirrel, assign a name
+                const baseName = SQUIRREL_NAME_POOL[Math.floor(Math.random() * SQUIRREL_NAME_POOL.length)];
+
+                // Check if name is already used, add suffix if needed
+                let finalName = baseName;
+                let suffix = 2;
+                const existingNames = Array.from(squirrelFamilies.values());
+
+                while (existingNames.includes(finalName)) {
+                    finalName = `${baseName} ${suffix}`;
+                    suffix++;
+                }
+
+                squirrelFamilies.set(squirrel.id, finalName);
+            }
+
+            return squirrelFamilies.get(squirrel.id);
+        }
+
+        // Get or assign a name to a rat
+        function getRatName(rat) {
+            if (!ratFamilies.has(rat.id)) {
+                // This is a new rat, assign a name
+                const baseName = RAT_NAME_POOL[Math.floor(Math.random() * RAT_NAME_POOL.length)];
+
+                // Check if name is already used, add suffix if needed
+                let finalName = baseName;
+                let suffix = 2;
+                const existingNames = Array.from(ratFamilies.values());
+
+                while (existingNames.includes(finalName)) {
+                    finalName = `${baseName} ${suffix}`;
+                    suffix++;
+                }
+
+                // Rat Kings get a crown prefix
+                if (rat.isRatKing) {
+                    finalName = `King ${finalName}`;
+                }
+
+                ratFamilies.set(rat.id, finalName);
+            }
+
+            return ratFamilies.get(rat.id);
+        }
+
+        // General function to get name for any animal type
+        function getAnimalName(animal, type) {
+            if (type === 'bird') return getBirdName(animal);
+            if (type === 'squirrel') return getSquirrelName(animal);
+            if (type === 'rat') return getRatName(animal);
+            return 'Unknown';
+        }
+
         // Register a baby bird with parents
         function registerBabyBird(baby, parent) {
             if (!baby || !parent) return;
@@ -15669,13 +15777,38 @@ if (mushroomMode) {
     
     // Check for scarecrow creation
     checkForScarecrow();
-    
+
     // Update scarecrow animation
     updateScarecrow(deltaTime);
 
+    // ===== CAMERA SYSTEM =====
+    // Update camera for locked animal with smooth zoom
+    const targetZoom = lockedAnimal ? 1.5 : 1.0; // 50% zoom when locked
+    const zoomSpeed = 0.05; // Smooth interpolation
+    cameraZoom += (targetZoom - cameraZoom) * zoomSpeed;
+
+    // Calculate camera offset to center on locked animal
+    if (lockedAnimal) {
+        const targetOffsetX = canvas.width / 2 - lockedAnimal.x * cameraZoom;
+        const targetOffsetY = canvas.height / 2 - lockedAnimal.y * cameraZoom;
+        const panSpeed = 0.1; // Smooth panning
+        cameraOffsetX += (targetOffsetX - cameraOffsetX) * panSpeed;
+        cameraOffsetY += (targetOffsetY - cameraOffsetY) * panSpeed;
+    } else {
+        // Return to normal view
+        const returnSpeed = 0.05;
+        cameraOffsetX += (0 - cameraOffsetX) * returnSpeed;
+        cameraOffsetY += (0 - cameraOffsetY) * returnSpeed;
+    }
+
     // ===== BACKGROUND LAYER =====
-    // Draw the sky background with day/night changes
+    // Draw the sky background with day/night changes (unaffected by camera)
     drawBackground();
+
+    // Save context and apply camera transformations
+    ctx.save();
+    ctx.translate(cameraOffsetX, cameraOffsetY);
+    ctx.scale(cameraZoom, cameraZoom);
 
     // Draw rainbow if visible (behind most elements)
     if (rainbowVisible) {
@@ -15976,6 +16109,9 @@ for (let i = owls.length - 1; i >= 0; i--) {
 
     // Update advanced debug if enabled
     updateAdvancedDebug(deltaTime);
+
+    // Restore canvas state after camera transformations
+    ctx.restore();
 
     // Request next frame
     requestAnimationFrame(updateAndDraw);
@@ -17121,7 +17257,8 @@ if (gameboy) {
     }
 }
 
-    // Enhanced: Check if bird was clicked for lock-on
+    // Enhanced: Check if any animal was clicked for lock-on
+    // Check birds
     for (const bird of birds) {
         const birdDist = Math.sqrt(
             Math.pow(scaledX - bird.x, 2) +
@@ -17129,12 +17266,56 @@ if (gameboy) {
         );
         if (birdDist < 30) { // 30px click radius
             // Toggle lock on this bird
-            if (lockedBird === bird) {
-                lockedBird = null;
+            if (lockedAnimal === bird && lockedAnimalType === 'bird') {
+                lockedAnimal = null;
+                lockedAnimalType = null;
                 debugLog(`Unlocked from bird`);
             } else {
-                lockedBird = bird;
+                lockedAnimal = bird;
+                lockedAnimalType = 'bird';
                 debugLog(`Locked onto bird: ${getBirdName(bird)}`);
+            }
+            return; // Skip food scattering
+        }
+    }
+
+    // Check squirrels
+    for (const squirrel of squirrels) {
+        const squirrelDist = Math.sqrt(
+            Math.pow(scaledX - squirrel.x, 2) +
+            Math.pow(scaledY - squirrel.y, 2)
+        );
+        if (squirrelDist < 30) { // 30px click radius
+            // Toggle lock on this squirrel
+            if (lockedAnimal === squirrel && lockedAnimalType === 'squirrel') {
+                lockedAnimal = null;
+                lockedAnimalType = null;
+                debugLog(`Unlocked from squirrel`);
+            } else {
+                lockedAnimal = squirrel;
+                lockedAnimalType = 'squirrel';
+                debugLog(`Locked onto squirrel: ${getSquirrelName(squirrel)}`);
+            }
+            return; // Skip food scattering
+        }
+    }
+
+    // Check rats
+    for (const rat of rats) {
+        const ratDist = Math.sqrt(
+            Math.pow(scaledX - rat.x, 2) +
+            Math.pow(scaledY - rat.y, 2)
+        );
+        if (ratDist < 30) { // 30px click radius
+            // Toggle lock on this rat
+            if (lockedAnimal === rat && lockedAnimalType === 'rat') {
+                lockedAnimal = null;
+                lockedAnimalType = null;
+                debugLog(`Unlocked from rat`);
+            } else {
+                lockedAnimal = rat;
+                lockedAnimalType = 'rat';
+                debugLog(`Locked onto rat: ${getRatName(rat)}`);
             }
             return; // Skip food scattering
         }

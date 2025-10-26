@@ -17258,6 +17258,8 @@ if (gameboy) {
 }
 
     // Enhanced: Check if any animal was clicked for lock-on
+    let clickedAnAnimal = false;
+
     // Check birds
     for (const bird of birds) {
         const birdDist = Math.sqrt(
@@ -17265,6 +17267,7 @@ if (gameboy) {
             Math.pow(scaledY - bird.y, 2)
         );
         if (birdDist < 30) { // 30px click radius
+            clickedAnAnimal = true;
             // Toggle lock on this bird
             if (lockedAnimal === bird && lockedAnimalType === 'bird') {
                 lockedAnimal = null;
@@ -17286,6 +17289,7 @@ if (gameboy) {
             Math.pow(scaledY - squirrel.y, 2)
         );
         if (squirrelDist < 30) { // 30px click radius
+            clickedAnAnimal = true;
             // Toggle lock on this squirrel
             if (lockedAnimal === squirrel && lockedAnimalType === 'squirrel') {
                 lockedAnimal = null;
@@ -17307,6 +17311,7 @@ if (gameboy) {
             Math.pow(scaledY - rat.y, 2)
         );
         if (ratDist < 30) { // 30px click radius
+            clickedAnAnimal = true;
             // Toggle lock on this rat
             if (lockedAnimal === rat && lockedAnimalType === 'rat') {
                 lockedAnimal = null;
@@ -17319,6 +17324,14 @@ if (gameboy) {
             }
             return; // Skip food scattering
         }
+    }
+
+    // Mobile-friendly unlock: If locked on an animal but clicked elsewhere, unlock
+    if (lockedAnimal && !clickedAnAnimal) {
+        lockedAnimal = null;
+        lockedAnimalType = null;
+        debugLog(`Unlocked by clicking elsewhere (mobile-friendly)`);
+        return; // Don't scatter food when unlocking
     }
 
     // ADD THIS CODE: Check if magic mushroom was clicked
